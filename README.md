@@ -19,7 +19,7 @@ This repository contains my practical work for the IB2AD0 Data Science & Generat
 
 ## Use of generative AI
 
-Generative AI (Claude) was used as a coding and learning assistant to help write code and explanations. I ran every cell, checked each output against the results, and recorded the prompts and the checks within the notebooks.
+Generative AI (Claude) was used as a coding and learning assistant to help write the code. I ran every cell, checked each output against the results, and recorded the prompts, the checks within the notebooks, and the explanations.
 
 ## License
 
