@@ -2,20 +2,21 @@
 
 **Tushar Garodia** · BSc Management, Warwick Business School · 2026–27
 
-This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data to exploratory analysis. It will be extended as I work through the modelling and generative AI topics.
+This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data to exploratory analysis with generative AI. It will be extended as I work through the modelling and generative AI topics.
 
 ## Contents
 
 | Week | Notebook | What it shows |
 |---|---|---|
 | 2 | [Data and feature engineering in pandas](./Assignment_1/2_01_data_and_feature_engineering_in_pandas_COMPLETED.ipynb) | Building pandas DataFrames from dictionaries and lists; testing what happens when data is incomplete (a list of lists pads the gap with a missing value, while a dictionary of lists raises an error), and why shapes and missing values should be checked after every build or join |
+| 3 | [Seminar: Titanic exploratory data analysis with generative AI](./Week_03_Titanic_EDA_with_GenAI.ipynb) | EDA of 891 Titanic passengers in five steps, each with a written expectation, the exact prompt used and built-in checks: survival by sex, class, age and port; testing whether the Cherbourg advantage is a class effect; keeping genuine fare outliers that the IQR rule flags; filling missing ages by title median with a flag; and engineering family-size, per-person fare and encoded features for modelling |
 | 7 | [Seminar: salary exploratory data analysis](./Week_7_Seminar/Week_7_Seminar_Salary_EDA.ipynb) | EDA of 16,534 data-science salary records: removing 6,421 exact duplicates, using a single currency (USD), handling a right-skewed distribution with medians, and testing apparent patterns (company size, year, remote work) for mix effects such as location and seniority |
 
 ## Methods and tools
 
 - **Language and libraries:** Python, pandas, NumPy, matplotlib, seaborn
 - **Environment:** Google Colab, with notebooks saved to this repository from Colab
-- **Practice:** each notebook explains every step in text cells, includes built-in checks that the code worked (row counts, duplicates, mapping), and interprets the results
+- **Practice:** each notebook explains every step in text cells, includes built-in checks that the code worked (row counts, duplicates, missing values, mapping), and interprets the results
 
 ## Use of generative AI
 
