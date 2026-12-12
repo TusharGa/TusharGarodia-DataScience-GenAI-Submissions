@@ -2,7 +2,7 @@
 
 **Tushar Garodia** · BSc Management, Warwick Business School · 2026–27
 
-This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data to exploratory analysis with generative AI. It will be extended as I work through the modelling and generative AI topics.
+This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data, through exploratory analysis with generative AI, to building and evaluating machine learning models. It will be extended as I work through the remaining modelling and generative AI topics.
 
 ## Contents
 
@@ -14,13 +14,17 @@ This repository contains my practical work for the IB2AD0 Data Science & Generat
 | 3 | [Directed learning 2.03: calculated fields and subsetting](./Week_03_Directed_Learning/2_03_Calculated_Fields_COMPLETED.ipynb) | Calculating product markup (and why markup differs from margin and from profit per unit), filtering orders under £20, and fixing a TypeError caused by numbers stored as text |
 | 3 | [Directed learning 2.04: transforms and concatenation](./Week_03_Directed_Learning/2_04_Transforms_and_Concatenation_COMPLETED.ipynb) | Combining two months of sales data and comparing monthly mean and median sales: the January ranking of regions reverses between the two, and missing days filled with zero pull the mean down |
 | 3 | [Directed learning 2.05: exploratory data analysis](./Week_03_Directed_Learning/2_05_Exploratory_Data_Analysis_COMPLETED.ipynb) | A standard first pass of EDA on 1,000 student records (shape, data types, missing values, duplicates, summaries and charts), with reflections on why these checks come first and how they serve as a benchmark for checking AI-generated code |
+| 4 | [Seminar: decision trees tuned for recall](./Week_04_Directed_Learning/4_01_Decision_Trees_Seminar_COMPLETED.ipynb) | Predicting breast-cancer diagnoses with decision trees: a default tree against trees tuned by randomised search and 5-fold cross-validation for macro F1 and macro recall. All three score 93% accuracy, yet the tuned trees miss 6 of 42 cancers against 2 for the default tree, showing why the metric must match the goal (recall for the malignant class, not an average) and why random seeds are needed for reproducible results |
+| 4 | [Directed learning 4.01: linear regression, statistics vs machine learning](./Week_04_Directed_Learning/4_01_Linear_Regression_COMPLETED.ipynb) | OLS (statsmodels) against LASSO (scikit-learn) on house prices. My check shows the notebook's 96% vs 76% gap comes mainly from an uncentered R² in a model without an intercept (0.741 once one is added; both approaches score about 0.76 on unseen data), and that without scaling LASSO drops two significant features. Also notes the ethical problem of a race-derived variable in the dataset |
+| 4 | [Directed learning 4.02: logistic regression](./Week_04_Directed_Learning/4_02_Logistic_Regression_COMPLETED.ipynb) | Logistic regression on breast-cancer data. My check confirms the notebook describes the labels the wrong way round (0 = malignant), fixes scaler leakage by fitting on training data only, and shows that a 97.4% accurate model makes all its errors as missed cancers, with a comparison against the decision trees |
 | 7 | [Seminar: salary exploratory data analysis](./Week_7_Seminar/Week_7_Seminar_Salary_EDA.ipynb) | EDA of 16,534 data-science salary records: removing 6,421 exact duplicates, using a single currency (USD), handling a right-skewed distribution with medians, and testing apparent patterns (company size, year, remote work) for mix effects such as location and seniority |
 
 ## Methods and tools
 
-- **Language and libraries:** Python, pandas, NumPy, matplotlib, seaborn
+- **Language and libraries:** Python, pandas, NumPy, matplotlib, seaborn, scikit-learn, statsmodels, SciPy
 - **Environment:** Google Colab, with notebooks saved to this repository from Colab
 - **Practice:** each notebook explains every step in text cells, includes built-in checks that the code worked (row counts, duplicates, missing values, mapping), and interprets the results
+- **Modelling:** train-test splits, scaling fitted on training data only, hyperparameter tuning with cross-validation, fixed random seeds for reproducibility, and evaluation beyond accuracy (confusion matrices, precision, recall and F1 for each class)
 
 ## Use of generative AI
 
