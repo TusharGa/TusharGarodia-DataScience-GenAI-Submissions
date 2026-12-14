@@ -1,0 +1,1027 @@
+{
+  "nbformat": 4,
+  "nbformat_minor": 0,
+  "metadata": {
+    "colab": {
+      "provenance": [],
+      "gpuType": "T4",
+      "include_colab_link": true
+    },
+    "kernelspec": {
+      "name": "python3",
+      "display_name": "Python 3"
+    },
+    "language_info": {
+      "name": "python"
+    },
+    "accelerator": "GPU"
+  },
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/TusharGa/TusharGarodia-DataScience-GenAI-Submissions/blob/main/Week_07_Directed_Learning/7_01_CNN_Chest_Xray_COMPLETED.ipynbb\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "![](https://drive.google.com/uc?export=view&id=1xqQczl0FG-qtNA2_WQYuWePW9oU8irqJ)"
+      ],
+      "metadata": {
+        "id": "ii34M4muJPEU"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "# 7.01 Convolutional Neural Networks\n",
+        "This tutorial will start by walking through a custom-built CNN in PyTorch. We will be working with a chest x-ray set from Kaggle ([here](https://www.kaggle.com/paultimothymooney/chest-xray-pneumonia)) where we are predicting whether a paitent has pneumonia or not.\n",
+        "\n",
+        "To get the data we need an API key from Kaggle. Set up an account (if you haven't got one already) and then click on your avatar in the top right and \"Account\" from the dropdown menu. Scroll down the page and you'll find a button to \"Create New API Token\". This downloads an API key to your PC which you can upload here."
+      ],
+      "metadata": {
+        "id": "X6oownATtXqZ"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "**Note on the setup cells:** Kaggle now issues API tokens instead of a kaggle.json file, so I replaced the notebook's upload step with a cell that reads the token from Colab Secrets. This keeps the token out of the notebook, which is published on GitHub. The setup change was made by Claude."
+      ],
+      "metadata": {
+        "id": "snE4N5QuwlrC"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Kaggle's newer API tokens replace kaggle.json: the token is stored in Colab Secrets\n",
+        "# (key icon, name KAGGLE_API_TOKEN, notebook access on) so it never appears in this notebook\n",
+        "!pip install -q --upgrade kaggle\n",
+        "import os\n",
+        "from google.colab import userdata\n",
+        "os.environ['KAGGLE_API_TOKEN'] = userdata.get('KAGGLE_API_TOKEN')   # read from Colab Secrets, never printed\n",
+        "print(\"Kaggle token loaded:\", bool(os.environ['KAGGLE_API_TOKEN']))"
+      ],
+      "metadata": {
+        "id": "LHG_Y_YFFeEF",
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "outputId": "25dae3bb-153e-4259-c251-4aa49f74752e"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Kaggle token loaded: True\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "Next we need to move this to a folder called kaggle as this is where Colab will look to find the API key. This has been written as Linux commands as we are doing this directly on the underlying (virtual) machine not within Python. Linux commands start with a \"!\" in Colab. Linux is out of scope for the module so we won't go into detail on the code."
+      ],
+      "metadata": {
+        "id": "iBOOZx3Kuey-"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Not needed: the token is loaded from Colab Secrets in the cell above, so there is no kaggle.json to move."
+      ],
+      "metadata": {
+        "id": "pU043sJiFjet"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Data Extraction\n",
+        "Now you can download the data. The following can be used for any Kaggle dataset. When you are on the dataset page click the three vertical dots on the right and select \"Copy API command\". This gives you code that looks like below (but add a \"!\" at the start):"
+      ],
+      "metadata": {
+        "id": "EPsEVPNyuoo4"
+      }
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {
+        "id": "048YVK6TChZV",
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "outputId": "4ed4d507-3716-45ae-d9fd-60840daed932"
+      },
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Dataset URL: https://www.kaggle.com/datasets/paultimothymooney/chest-xray-pneumonia\n",
+            "License(s): other\n",
+            "Downloading chest-xray-pneumonia.zip to /content\n",
+            "100% 2.29G/2.29G [00:33<00:00, 73.5MB/s]\n",
+            "\n"
+          ]
+        }
+      ],
+      "source": [
+        "!kaggle datasets download -d paultimothymooney/chest-xray-pneumonia"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "This has added the data as a zip folder. We can unzip it and create a new folder (Linux again):"
+      ],
+      "metadata": {
+        "id": "yddDe7JWvFEY"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "!unzip chest-xray-pneumonia.zip -d chest-xray-pneumonia"
+      ],
+      "metadata": {
+        "id": "pf7pLBawF3e0",
+        "collapsed": true
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Training, Test and Validation Split\n",
+        "This data comes in three sets, `train`, `val` (validation) and `test`. We have seen two of these before, but `val` is new.\n",
+        "\n",
+        "Because deep learning effectively uses _epochs_ as a hyperparameter, and the length of time we train the model will impact under- and over-fitting, we want to measure performance every $x$ number of epochs. As with hyperparameter tuning in the classical space, we don't want to use `test` to check perofmance as this is cheating and can cause _data leakage_ (the model being able to see the test data). We also don't want to use the training data as this can't measure overfitting (overfitting can only be measured on unseen data). We could do cross validation but this will be very expensive to do over many epochs (i.e. it will take ages). So instead we will split our data an extra time and create a `val` set. This will be used to measure performance over epochs, but also can be used to tune other hyperparameters.\n",
+        "\n",
+        "For ease we will create some variables to store the path to the directories:"
+      ],
+      "metadata": {
+        "id": "NSE9XpymvNeS"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "train_dir = \"/content/chest-xray-pneumonia/chest_xray/train\"\n",
+        "test_dir = \"/content/chest-xray-pneumonia/chest_xray/test\"\n",
+        "val_dir = \"/content/chest-xray-pneumonia/chest_xray/val\""
+      ],
+      "metadata": {
+        "id": "yOQLobhOZsI3"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## My data check: how many images are in each set?\n",
+        "\n",
+        "**What I am doing and why:** I will check how many normal X-rays and pneumonia X-rays are in each of my training, validation and test datasets before I begin training the model. The ratio between the number of normal and pneumonia images determines what \"accuracy\" means (if the majority of the images are pneumonia, predicting pneumonia for all images will still give good accuracy), and the size of each dataset determines how reliable its results are. Since the validation dataset is used to evaluate the model as it trains, it needs a lot of images for the results to be reliable.\n",
+        "\n",
+        "**What I expect from the datasets (before running):** based on the Kaggle page, there are about 5,900 images in total. I expect approximately 80% of these to be in the training set (about 4,720 images), with about 10% in the validation set and about 10% in the test set. I also expect a higher percentage of pneumonia than normal images in every dataset, because all of the images were taken from patients being evaluated for possible pneumonia.\n",
+        "\n"
+      ],
+      "metadata": {
+        "id": "cE33o92w2YmG"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import os\n",
+        "import pandas as pd\n",
+        "\n",
+        "counts = {}\n",
+        "for split, d in [('Train', train_dir), ('Validation', val_dir), ('Test', test_dir)]:\n",
+        "    counts[split] = {cls: len([f for f in os.listdir(os.path.join(d, cls)) if not f.startswith('.')])\n",
+        "                     for cls in ['NORMAL', 'PNEUMONIA']}\n",
+        "\n",
+        "summary = pd.DataFrame(counts).T\n",
+        "summary['Total'] = summary.sum(axis=1)\n",
+        "summary['% pneumonia'] = (summary['PNEUMONIA'] / summary['Total'] * 100).round(1)\n",
+        "summary['% of all images'] = (summary['Total'] / summary['Total'].sum() * 100).round(1)\n",
+        "print(summary)\n",
+        "print(f\"\\nTotal images: {summary['Total'].sum():,}\")\n",
+        "\n",
+        "assert (summary[['NORMAL', 'PNEUMONIA']] > 0).all().all()   # every set has both classes"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "n3nx5FuQ2cqv",
+        "outputId": "c7e8bab3-b5ff-49e2-8a27-23ebfa2c174d"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "            NORMAL  PNEUMONIA  Total  % pneumonia  % of all images\n",
+            "Train         1341       3875   5216         74.3             89.1\n",
+            "Validation       8          8     16         50.0              0.3\n",
+            "Test           234        390    624         62.5             10.7\n",
+            "\n",
+            "Total images: 5,856\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "**What it shows:** the dataset consists of a total of 5,856 images, with 5,216 for training (89.1%), 16 for validation (0.3%) and 624 for testing (10.7%). There is a 74.3% incidence of pneumonia in the training dataset, 62.5% in the testing dataset, and a balanced 8 normal and 8 pneumonia images in the validation dataset.\n",
+        "\n",
+        "**What it means:** an algorithm that always predicted pneumonia would score 74.3% on the training data and 62.5% on the test data, so accuracy must be compared against these figures, and the recall for each class will be more important than accuracy. The validation dataset is too small to produce a reliable estimate: each image classified correctly or incorrectly changes validation accuracy by 6.25 points. Because the notebook stops training when the validation loss has not improved for 5 epochs, this early-stopping decision rests on the performance of only 16 images.\n",
+        "\n",
+        "**Checking against my expectation:** partly confirmed. I expected about 5,900 images (there are 5,856) and a larger percentage of pneumonia images in the training and test datasets, which was confirmed. However, I expected an 80/10/10 split and found that the training dataset holds 89% of all images and the validation dataset only 0.3%, with the validation dataset split 50/50 between the two classes.\n",
+        "\n",
+        "**How I checked it worked:** I counted the image files in each of the three sets and confirmed that they add up to 5,856, and an assert check confirmed that each set contains images of both classes."
+      ],
+      "metadata": {
+        "id": "cqKMbi6I32lK"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Data Preparation\n",
+        "Now we can add a generator to prepare out data. This data will perform basic cleaning operations on the data and feed it into the model.\n",
+        "\n",
+        "The three tasks we will do are:\n",
+        "* `ToTensor()` changes the data into tensor format as before.\n",
+        "* `Resize()` changes the size of the images to something smaller (to make computations faster and easier).\n",
+        "* `Normalize()` (sic) effectively normalises the data as we have done previously with min-max or standardisation.\n",
+        "\n",
+        "For images normalisation is slighltly different as we are working with RGB pixels, meaning each data item is a red score between 0 (no red) and 255 (red); a green score between 0 (no green) and 255 (green); and a blue score between 0 (no blue) and 255 (blue). This means if a pixel is stored as:\n",
+        "* RGB = [0,255,0] the pixel colour will be green.\n",
+        "* RGB = [255,0,0] the colour will be red.\n",
+        "* RGB = [0,0,0] the colour will be white.\n",
+        "* RGB = [255,255,255] the colour will be black.\n",
+        "* RGB = [255,0,255] the colour will be purple.\n",
+        "* And so on.\n",
+        "\n",
+        "Because we are not scaling based on mean or max values in our data, all our data has the same scale, we apply the same transformation to all the datasets.\n",
+        "\n",
+        "We do these transformations for each of our datasets (`train`, `val` and `test`) and then create a `DataLoader` to move the data into the model. First we split into batches of 64 items per batch. We _shuffle_ our training data, meaning we put the data into random order in case there are biases in how it has been saved that would then be present in our batches. `pin_memory` is used just to make things a little faster as the Colab environment is slightly underpowered."
+      ],
+      "metadata": {
+        "id": "xbsVBVhIvSom"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import torch\n",
+        "from torchvision import transforms, datasets\n",
+        "from torch.utils.data import DataLoader\n",
+        "\n",
+        "# Define data transformations\n",
+        "train_transform = transforms.Compose([\n",
+        "    transforms.ToTensor(),  # Convert to tensor\n",
+        "    transforms.Resize((32, 32)),  # Resize images (adjust size as needed)\n",
+        "    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]) # ImageNet normalization\n",
+        "])\n",
+        "\n",
+        "val_transform = transforms.Compose([\n",
+        "    transforms.Resize((32, 32)),\n",
+        "    transforms.ToTensor(),\n",
+        "    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])\n",
+        "])\n",
+        "\n",
+        "test_transform = transforms.Compose([\n",
+        "    transforms.Resize((32, 32)),\n",
+        "    transforms.ToTensor(),\n",
+        "    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])\n",
+        "])\n",
+        "\n",
+        "# Load datasets and apply transfomrations\n",
+        "train_dataset = datasets.ImageFolder(root=train_dir, transform=train_transform)\n",
+        "val_dataset = datasets.ImageFolder(root=val_dir, transform=val_transform)\n",
+        "test_dataset = datasets.ImageFolder(root=test_dir, transform=test_transform)\n",
+        "\n",
+        "# Create data loaders\n",
+        "batch_size = 64  # Adjust batch size as needed (hyperparameter!)\n",
+        "train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2, pin_memory=True)\n",
+        "val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, pin_memory=True)\n",
+        "test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, pin_memory=True)"
+      ],
+      "metadata": {
+        "id": "dFf8B5smp1MU"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "**Note on the speed-up cell below:** added by Claude. The notebook's original data loaders re-read and resized all 5,216 full-size X-ray images every epoch, which took about 2 minutes per epoch (22 minutes for one training run). This cell loads every image into memory once (about 3.5 minutes), using exactly the same transforms, so the data and the model are unchanged; only the training speed is different (about 1 second per epoch)."
+      ],
+      "metadata": {
+        "id": "sVXEljuqKS_K"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Speed-up added by Claude: load every image into memory once, using the same transforms as above (so the data is unchanged).\n",
+        "# The original loaders re-read and resized all 5,216 full-size JPEGs every epoch (about 2 minutes per epoch).\n",
+        "import time\n",
+        "from torch.utils.data import TensorDataset\n",
+        "\n",
+        "def to_memory(dataset):\n",
+        "    xs, ys = [], []\n",
+        "    for x, y in dataset:\n",
+        "        xs.append(x)\n",
+        "        ys.append(y)\n",
+        "    return TensorDataset(torch.stack(xs), torch.tensor(ys))\n",
+        "\n",
+        "start = time.time()\n",
+        "train_mem, val_mem, test_mem = to_memory(train_dataset), to_memory(val_dataset), to_memory(test_dataset)\n",
+        "train_loader = DataLoader(train_mem, batch_size=batch_size, shuffle=True)\n",
+        "val_loader = DataLoader(val_mem, batch_size=batch_size, shuffle=False)\n",
+        "test_loader = DataLoader(test_mem, batch_size=batch_size, shuffle=False)\n",
+        "print(f\"Loaded {len(train_mem):,} train, {len(val_mem)} validation and {len(test_mem)} test images into memory in {time.time() - start:.0f} seconds\")\n",
+        "assert len(train_mem) == 5216 and len(val_mem) == 16 and len(test_mem) == 624"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "oHEIG9aBDyRC",
+        "outputId": "dc8d8492-21f5-40e1-ad5e-74f279c3c9d6"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Loaded 5,216 train, 16 validation and 624 test images into memory in 205 seconds\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Convolutional Neural Network\n",
+        "Now we can build our model.\n",
+        "\n",
+        "We will use some of the layers we saw in the lecture, plus a few others. To summarise the model we have, in this order:\n",
+        "* A convolutional layer (`Conv2d`) working in 3 dimensions (RGB), with 16 filters it finds (patterns it looks for) which will be within 3x3 (3 pixels wide and 3 pixels deep) squares.\n",
+        "* A batch normalisation layer (`BatchNorm2d`) to normalise based on the batch mean and standard deviation.\n",
+        "* A pooling layer (`MaxPool2d`) that reduces the size of the ouputs by taking the maximum value only from each 2x2 square, jumping (stride) 2 pixels each time. We pad the outer layer of the image with an additional set of zeros so that we can ensure that patterns near the outside of the image are scanned.\n",
+        "* Another convolutional layer with 16 3x3 filters, now working across the 16 outputs of the pooling layer.\n",
+        "* Another normalisation layer.\n",
+        "* Another pooling layer identical to before.\n",
+        "* A flatten layer (`Flatten`) which converts the various matrices from the previous layer to a long vector (i.e. a long list of 576 values).\n",
+        "* A linear layer (`Linear`) which is a fully connected neural network layer (where each layer is linear regression with ReLU activation). This takes us from 576 values to 24.\n",
+        "* A dropout layer (`Dropout`) which randomly turns off neurons during training to prevent overfitting.\n",
+        "* A final linear layer with sigmoid activation (i.e. logistic regression) to convert the previous outputs to binary classification."
+      ],
+      "metadata": {
+        "id": "8S2rBMlQvpHE"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import torch\n",
+        "import torch.nn as nn\n",
+        "import torch.nn.functional as F\n",
+        "\n",
+        "class PneumoniaCNN(nn.Module):\n",
+        "    def __init__(self):\n",
+        "        super(PneumoniaCNN, self).__init__()\n",
+        "        self.conv1 = nn.Conv2d(3, 16, kernel_size=3) # conv layer with 16 3x3 filters\n",
+        "        self.bn1 = nn.BatchNorm2d(16)\n",
+        "        self.pool1 = nn.MaxPool2d(kernel_size=2, stride=2, padding=0)  # maxpool to 2x2 filters, pad with 0\n",
+        "        self.conv2 = nn.Conv2d(16, 16, kernel_size=3) # conv layer with 16 3x3 filters\n",
+        "        self.bn2 = nn.BatchNorm2d(16)\n",
+        "        self.pool2 = nn.MaxPool2d(kernel_size=2, stride=2, padding=0)  # maxpool to 2x2 filters, pad with 0\n",
+        "        self.flatten = nn.Flatten() # flatten layer\n",
+        "        self.fc1 = nn.Linear(576, 24) # linear layer with 24 neurons\n",
+        "        self.dropout = nn.Dropout(0.25)\n",
+        "        self.fc2 = nn.Linear(24, 1) # binary classification so 1x neuron\n",
+        "\n",
+        "    def forward(self, x):\n",
+        "        x = F.relu(self.conv1(x)) # convolution with ReLU\n",
+        "        x = self.bn1(x)\n",
+        "        x = self.pool1(x)\n",
+        "        x = F.relu(self.conv2(x))\n",
+        "        x = self.bn2(x)\n",
+        "        x = self.pool2(x)\n",
+        "        x = self.flatten(x) # Use flatten layer\n",
+        "        x = F.relu(self.fc1(x)) # linear layer with ReLU\n",
+        "        x = self.dropout(x)\n",
+        "        x = torch.sigmoid(self.fc2(x)) # Sigmoid for binary classification\n",
+        "        return x\n",
+        "\n",
+        "cnn = PneumoniaCNN()\n",
+        "cnn"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "jT9g_eoUq07y",
+        "outputId": "32227ae2-aae1-4133-9df4-c5af276d4c04"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "execute_result",
+          "data": {
+            "text/plain": [
+              "PneumoniaCNN(\n",
+              "  (conv1): Conv2d(3, 16, kernel_size=(3, 3), stride=(1, 1))\n",
+              "  (bn1): BatchNorm2d(16, eps=1e-05, momentum=0.1, affine=True, bias=True, track_running_stats=True)\n",
+              "  (pool1): MaxPool2d(kernel_size=2, stride=2, padding=0, dilation=1, ceil_mode=False)\n",
+              "  (conv2): Conv2d(16, 16, kernel_size=(3, 3), stride=(1, 1))\n",
+              "  (bn2): BatchNorm2d(16, eps=1e-05, momentum=0.1, affine=True, bias=True, track_running_stats=True)\n",
+              "  (pool2): MaxPool2d(kernel_size=2, stride=2, padding=0, dilation=1, ceil_mode=False)\n",
+              "  (flatten): Flatten(start_dim=1, end_dim=-1)\n",
+              "  (fc1): Linear(in_features=576, out_features=24, bias=True)\n",
+              "  (dropout): Dropout(p=0.25, inplace=False)\n",
+              "  (fc2): Linear(in_features=24, out_features=1, bias=True)\n",
+              ")"
+            ]
+          },
+          "metadata": {},
+          "execution_count": 12
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "To complete our model let's specify the loss function and optimiser. We will use a slightly different optimiser than before - [Adam](https://arxiv.org/abs/1412.6980). You can read more from the link if you want to. We will also start with a learning rate of 0.001 (0.1%) and will reduce this number by 0.0005 every epoch. This means that as the training goes on we will take smaller and smaller steps so we can be sure we don't miss the optimal model (the one with the lowest loss)."
+      ],
+      "metadata": {
+        "id": "NS36RAtXbamM"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Define loss function and optimiser\n",
+        "import torch.optim as optim\n",
+        "\n",
+        "criterion = nn.BCELoss() # Binary Cross-Entropy Loss for binary classification\n",
+        "optimiser = optim.Adam(cnn.parameters(), lr=0.001, weight_decay=0.0005) # Adam optimizer\n",
+        "# we add a weight decay parameter to reduce the learning rate each epoch"
+      ],
+      "metadata": {
+        "id": "X4ZbqKGsK3yb"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "Let's see how many parameters this is:"
+      ],
+      "metadata": {
+        "id": "P8Lmr1pVr5uS"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Move model to device\n",
+        "from torchsummary import summary\n",
+        "\n",
+        "# Move data to GPU to get summary\n",
+        "device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\n",
+        "cnn = cnn.to(device)\n",
+        "\n",
+        "summary(cnn, (3, 32, 32))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "_3-C4ULMr_em",
+        "outputId": "3206fd28-3b9c-40ed-ece1-9c56a799f459"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "----------------------------------------------------------------\n",
+            "        Layer (type)               Output Shape         Param #\n",
+            "================================================================\n",
+            "            Conv2d-1           [-1, 16, 30, 30]             448\n",
+            "       BatchNorm2d-2           [-1, 16, 30, 30]              32\n",
+            "         MaxPool2d-3           [-1, 16, 15, 15]               0\n",
+            "            Conv2d-4           [-1, 16, 13, 13]           2,320\n",
+            "       BatchNorm2d-5           [-1, 16, 13, 13]              32\n",
+            "         MaxPool2d-6             [-1, 16, 6, 6]               0\n",
+            "           Flatten-7                  [-1, 576]               0\n",
+            "            Linear-8                   [-1, 24]          13,848\n",
+            "           Dropout-9                   [-1, 24]               0\n",
+            "           Linear-10                    [-1, 1]              25\n",
+            "================================================================\n",
+            "Total params: 16,705\n",
+            "Trainable params: 16,705\n",
+            "Non-trainable params: 0\n",
+            "----------------------------------------------------------------\n",
+            "Input size (MB): 0.01\n",
+            "Forward/backward pass size (MB): 0.30\n",
+            "Params size (MB): 0.06\n",
+            "Estimated Total Size (MB): 0.37\n",
+            "----------------------------------------------------------------\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "~17k parameters to learn! We better get busy:\n",
+        "\n",
+        "We are going to apply _early stopping_, which is a new idea. Because we might overfit by running too many epochs, we will set up to autoamtically stop if the performance on validation doesn't improve after 5 epochs (the number 5 is effectively a hyperparameter we will call our _patience_). I.e. if epoch #6 give us a our best score, we then have until epoch #11 to get a better score or the training automatically stops."
+      ],
+      "metadata": {
+        "id": "Agm_F6Ievs3u"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Training with early stopping: what I expect\n",
+        "\n",
+        "**What I am looking for and why:** the notebook will conduct training for a maximum of 500 epochs but will stop early if the validation loss does not decrease for five consecutive epochs (patience is defined as five), to prevent the model from overfitting. Due to the limited number of images (only sixteen) in the validation set, it is of great importance to determine how consistent this early-stopping rule is.\n",
+        "\n",
+        "**What I expect (before running):** the training loss will consistently decrease, but the validation loss will increase and decrease without a pattern, and the validation accuracy will move up and down in steps of 6.25 points (one image out of 16). With this random fluctuation, I anticipate that early stopping will trigger early, within approximately ten to thirty epochs, and at an arbitrary point. Training on its own cannot show how well the model will actually perform in the real world, so the 624 test images matter (the notebook's test step reports only loss and recall, not accuracy). I anticipate a test accuracy of approximately 75–85%, with a high recall rate for pneumonia but lower recall for normal X-ray images, considering that 74% of the training images show pneumonia.\n",
+        "\n",
+        "**Code:** provided in the seminar notebook."
+      ],
+      "metadata": {
+        "id": "qah6NwBo4gNw"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Early stopping parameters\n",
+        "patience = 5 # how many times we accept no improvement in val performance before early stopping\n",
+        "best_val_loss = float('inf') # keep track of the best loss value\n",
+        "epochs_no_improve = 0 # start the count at 0\n",
+        "\n",
+        "# empty lists to store losses for visualisation at the end\n",
+        "train_losses = []\n",
+        "val_losses = []\n",
+        "\n",
+        "# Training loop\n",
+        "num_epochs = 500  # Arbitrarily high number - early stopping will end before this\n",
+        "\n",
+        "# Run on GPU if avaialble\n",
+        "device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\n",
+        "\n",
+        "# For loop for training\n",
+        "for epoch in range(num_epochs):\n",
+        "    cnn.train() # switch to training mode\n",
+        "    running_loss = 0.0\n",
+        "    for images, labels in train_loader:\n",
+        "        # add images and label in batch to the GPU\n",
+        "        images = images.to(device)\n",
+        "        labels = labels.to(device).float().unsqueeze(1)  # Convert labels to float and add dimension\n",
+        "        cnn = cnn.to(device) # Pass model to GPU as well\n",
+        "\n",
+        "        optimiser.zero_grad() # reset the optimiser to start optimisation again\n",
+        "\n",
+        "        # run the images through the model\n",
+        "        outputs = cnn(images)\n",
+        "        loss = criterion(outputs, labels) # calculate loss\n",
+        "        loss.backward() # backpropogate\n",
+        "        optimiser.step() # update parameters\n",
+        "        running_loss += loss.item() # keep track of loss for visualisation\n",
+        "\n",
+        "    # store losses for visualisation\n",
+        "    train_losses.append(running_loss/len(train_loader)) # average loss\n",
+        "\n",
+        "    # Validation\n",
+        "    cnn.eval()\n",
+        "    val_loss = 0.0\n",
+        "    all_preds = [] # holder for predictions as 0 or 1\n",
+        "    all_labels = [] # compare with labels\n",
+        "    with torch.no_grad(): # not update/backpropogation\n",
+        "      for images, labels in val_loader:\n",
+        "          # add images and label in batch to the GPU\n",
+        "          images = images.to(device)\n",
+        "          labels = labels.to(device).float().unsqueeze(1)\n",
+        "          cnn = cnn.to(device) # Pass model as well\n",
+        "\n",
+        "          # run the images through the model\n",
+        "          outputs = cnn(images)\n",
+        "          loss = criterion(outputs, labels) # calculate loss\n",
+        "          val_loss += loss.item() # keep track of loss for visualisation\n",
+        "\n",
+        "    # store losses and recall for visualisation\n",
+        "    val_losses.append(val_loss/len(val_loader)) # average loss\n",
+        "\n",
+        "    # Early stopping\n",
+        "    if val_loss < best_val_loss: # is this better than previous record?\n",
+        "        best_val_loss = val_loss # if so set as new best\n",
+        "        epochs_no_improve = 0 # make the no improve counter zero again\n",
+        "    else:\n",
+        "        epochs_no_improve += 1 # otherwise increase the count by one\n",
+        "\n",
+        "    train_loss_rnd = round(running_loss / len(train_loader), 4) # avg train loss\n",
+        "    val_loss_rnd = round(val_loss / len(val_loader), 4) # avg val loss\n",
+        "\n",
+        "    print(f\"Epoch [{epoch+1}/{num_epochs}], Training Loss: {train_loss_rnd}, Validation Loss: {val_loss_rnd}\")\n",
+        "\n",
+        "\n",
+        "    if epochs_no_improve == patience: # if epochs without improvement is at the patience level\n",
+        "        print(\"Early stopping triggered.\")\n",
+        "        break # end the training\n"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "bRu41LfNtyEs",
+        "outputId": "b5ac3fed-a868-4c51-80a2-77730385188a"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Epoch [1/500], Training Loss: 0.2262, Validation Loss: 0.9735\n",
+            "Epoch [2/500], Training Loss: 0.1059, Validation Loss: 1.2136\n",
+            "Epoch [3/500], Training Loss: 0.0883, Validation Loss: 1.1271\n",
+            "Epoch [4/500], Training Loss: 0.0772, Validation Loss: 0.699\n",
+            "Epoch [5/500], Training Loss: 0.0623, Validation Loss: 0.9475\n",
+            "Epoch [6/500], Training Loss: 0.053, Validation Loss: 1.3007\n",
+            "Epoch [7/500], Training Loss: 0.046, Validation Loss: 0.608\n",
+            "Epoch [8/500], Training Loss: 0.042, Validation Loss: 1.1344\n",
+            "Epoch [9/500], Training Loss: 0.0328, Validation Loss: 1.2261\n",
+            "Epoch [10/500], Training Loss: 0.0321, Validation Loss: 2.7066\n",
+            "Epoch [11/500], Training Loss: 0.0255, Validation Loss: 2.2974\n",
+            "Epoch [12/500], Training Loss: 0.0279, Validation Loss: 0.4585\n",
+            "Epoch [13/500], Training Loss: 0.019, Validation Loss: 1.1143\n",
+            "Epoch [14/500], Training Loss: 0.0296, Validation Loss: 0.371\n",
+            "Epoch [15/500], Training Loss: 0.0208, Validation Loss: 2.5499\n",
+            "Epoch [16/500], Training Loss: 0.0186, Validation Loss: 0.4298\n",
+            "Epoch [17/500], Training Loss: 0.0121, Validation Loss: 0.1937\n",
+            "Epoch [18/500], Training Loss: 0.011, Validation Loss: 0.6153\n",
+            "Epoch [19/500], Training Loss: 0.0085, Validation Loss: 8.6718\n",
+            "Epoch [20/500], Training Loss: 0.0147, Validation Loss: 1.9167\n",
+            "Epoch [21/500], Training Loss: 0.0115, Validation Loss: 0.8047\n",
+            "Epoch [22/500], Training Loss: 0.0093, Validation Loss: 4.206\n",
+            "Early stopping triggered.\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Results\n",
+        "Let's visualise the results:"
+      ],
+      "metadata": {
+        "id": "4Stqkqz8vyaT"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import matplotlib.pyplot as plt\n",
+        "\n",
+        "plt.figure(figsize=(10, 5))\n",
+        "plt.plot(train_losses, label='Training Loss')\n",
+        "plt.plot(val_losses, label='Validation Loss')\n",
+        "plt.xlabel('Epoch')\n",
+        "plt.ylabel('Loss')\n",
+        "plt.title('Training and Validation Loss')\n",
+        "plt.legend()\n",
+        "plt.grid(True)\n",
+        "plt.show()"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/",
+          "height": 487
+        },
+        "id": "JCedkXjKcJJI",
+        "outputId": "42454b53-914d-4422-bfad-ab2a90580837"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "display_data",
+          "data": {
+            "text/plain": [
+              "<Figure size 1000x500 with 1 Axes>"
+            ],
+            "image/png": "iVBORw0KGgoAAAANSUhEUgAAA0EAAAHWCAYAAACxAYILAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjEwLjAsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvlHJYcgAAAAlwSFlzAAAPYQAAD2EBqD+naQAAh9RJREFUeJzt3Xd8FNX6x/HP7qaRSu+hSq9SRFARpaMoiB0VrFcFrHjtiNiuen/KFewFbFiwYAOkCCjYkK4CgtJ7C2mQsju/P052k5AAKZvMZvf7fr3y2tnZ2ZlnN5PNPnPOeY7DsiwLERERERGREOG0OwAREREREZHypCRIRERERERCipIgEREREREJKUqCREREREQkpCgJEhERERGRkKIkSEREREREQoqSIBERERERCSlKgkREREREJKQoCRIRERERkZCiJEhEpIyNHDmSRo0alei548ePx+Fw+DegALN582YcDgdTp04t92M7HA7Gjx/vuz916lQcDgebN28+6XMbNWrEyJEj/RpPac4VEREpOiVBIhKyHA5HkX4WLlxod6gh77bbbsPhcLBx48bjbvPggw/icDhYvXp1OUZWfDt37mT8+PGsXLnS7lB8vInof//7X7tDEREpF2F2ByAiYpd333033/133nmHuXPnFljfqlWrUh3n9ddfx+PxlOi5Dz30EPfdd1+pjh8Mhg8fzqRJk5g2bRrjxo0rdJsPPviAdu3a0b59+xIf5+qrr+byyy8nMjKyxPs4mZ07d/Loo4/SqFEjOnbsmO+x0pwrIiJSdEqCRCRkXXXVVfnu//zzz8ydO7fA+mOlp6cTHR1d5OOEh4eXKD6AsLAwwsL0Ud2tWzdOOeUUPvjgg0KToJ9++olNmzbxn//8p1THcblcuFyuUu2jNEpzroiISNGpO5yIyAn06tWLtm3bsmzZMnr27El0dDQPPPAAAF988QXnnXcedevWJTIykqZNm/LYY4/hdrvz7ePYcR55ux699tprNG3alMjISLp27crSpUvzPbewMUEOh4PRo0czY8YM2rZtS2RkJG3atGH27NkF4l+4cCFdunQhKiqKpk2b8uqrrxZ5nNEPP/zAJZdcQoMGDYiMjCQxMZE777yTI0eOFHh9sbGx7NixgyFDhhAbG0uNGjUYO3ZsgfciKSmJkSNHkpCQQOXKlRkxYgRJSUknjQVMa9C6detYvnx5gcemTZuGw+HgiiuuIDMzk3HjxtG5c2cSEhKIiYnhrLPOYsGCBSc9RmFjgizL4vHHH6d+/fpER0dzzjnn8McffxR47sGDBxk7dizt2rUjNjaW+Ph4Bg4cyKpVq3zbLFy4kK5duwJw7bXX+rpcesdDFTYmKC0tjbvvvpvExEQiIyNp0aIF//3vf7EsK992xTkvSmrv3r1cf/311KpVi6ioKDp06MDbb79dYLsPP/yQzp07ExcXR3x8PO3ateN///uf7/GsrCweffRRmjVrRlRUFNWqVePMM89k7ty5fotVROREdHlRROQkDhw4wMCBA7n88su56qqrqFWrFmC+MMfGxnLXXXcRGxvLd999x7hx40hOTubZZ5896X6nTZtGSkoK//rXv3A4HDzzzDNcdNFF/PPPPydtEVi8eDGfffYZt956K3FxcbzwwgsMGzaMrVu3Uq1aNQBWrFjBgAEDqFOnDo8++ihut5sJEyZQo0aNIr3u6dOnk56ezi233EK1atX49ddfmTRpEtu3b2f69On5tnW73fTv359u3brx3//+l3nz5vF///d/NG3alFtuuQUwycSFF17I4sWLufnmm2nVqhWff/45I0aMKFI8w4cP59FHH2XatGl06tQp37E//vhjzjrrLBo0aMD+/ft54403uOKKK7jxxhtJSUnhzTffpH///vz6668FuqCdzLhx43j88ccZNGgQgwYNYvny5fTr14/MzMx82/3zzz/MmDGDSy65hMaNG7Nnzx5effVVzj77bP7880/q1q1Lq1atmDBhAuPGjeOmm27irLPOAqBHjx6FHtuyLC644AIWLFjA9ddfT8eOHfn222+555572LFjB88//3y+7YtyXpTUkSNH6NWrFxs3bmT06NE0btyY6dOnM3LkSJKSkrj99tsBmDt3LldccQW9e/fm6aefBmDt2rUsWbLEt8348eN56qmnuOGGGzjttNNITk7mt99+Y/ny5fTt27dUcYqIFIklIiKWZVnWqFGjrGM/Fs8++2wLsF555ZUC26enpxdY969//cuKjo62jh496ls3YsQIq2HDhr77mzZtsgCrWrVq1sGDB33rv/jiCwuwvvrqK9+6Rx55pEBMgBUREWFt3LjRt27VqlUWYE2aNMm3bvDgwVZ0dLS1Y8cO37oNGzZYYWFhBfZZmMJe31NPPWU5HA5ry5Yt+V4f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2mvp0aMHa9as4f3338/XggTQtGlTKleuzCuvvEJcXBwxMTF069aNxo0bFzj+4MGDOeecc3jwwQfZvHkzHTp0YM6cOXzxxRfccccd+Yog+MP8+fM5evRogfVDhgzhpptu4tVXX2XkyJEsW7aMRo0a8cknn7BkyRImTpzoa6m64YYbOHjwIOeeey7169dny5YtTJo0iY4dO/rGD7Vu3ZpevXrRuXNnqlatym+//cYnn3zC6NGj/fp6RESOR0mQiEgJVKtWja+//pq7776bhx56iCpVqnDVVVfRu3dv+vfvb3d4AHTu3JlZs2YxduxYHn74YRITE5kwYQJr1649afW68PBwvvrqK2677TaeeuopoqKiGDp0KKNHj6ZDhw4lisfpdPLll19yxx138N577+FwOLjgggv4v//7P0499dRi7Wv48OFMmzaNOnXqcO655+Z7bOTIkezevZtXX32Vb7/9ltatW/Pee+8xffp0Fi5cWOy4H3/8caKionjllVdYsGAB3bp1Y86cOZx33nn5tnvggQdIS0tj2rRpfPTRR3Tq1IlvvvmG++67L9924eHhvP3229x///3cfPPNZGdnM2XKlEKTIO97Nm7cOD766COmTJlCo0aNePbZZ7n77ruL/VpOZvbs2YVOrtqoUSPatm3LwoULue+++3j77bdJTk6mRYsWTJkyhZEjR/q2veqqq3jttdd46aWXSEpKonbt2lx22WWMHz/e143utttu48svv2TOnDlkZGTQsGFDHn/8ce655x6/vyYRkcI4rEC6bCkiImVuyJAhKk8sIiIhTWOCRESC2JEjR/Ld37BhAzNnzqRXr172BCQiIhIA1BIkIhLE6tSpw8iRI2nSpAlbtmzh5ZdfJiMjgxUrVhSY+0ZERCRUaEyQiEgQGzBgAB988AG7d+8mMjKS7t278+STTyoBEhGRkKaWIBERERERCSkaEyQiIiIiIiFFSZCIiIiIiISUCj0myOPxsHPnTuLi4nA4HHaHIyIiIiIiNrEsi5SUFOrWreubl+x4KnQStHPnThITE+0OQ0REREREAsS2bduoX7/+Cbep0ElQXFwcYF5ofHy8rbFkZWUxZ84c+vXrR3h4uK2xiBxL56cEMp2fEsh0fkqg0rlZUHJyMomJib4c4UQqdBLk7QIXHx8fEElQdHQ08fHxOhEl4Oj8lECm81MCmc5PCVQ6N4+vKMNkVBhBRERERERCipIgEREREREJKUqCREREREQkpFToMUFFYVkW2dnZuN3uMj1OVlYWYWFhHD16tMyPJYHB5XIRFham8uwiIiIiFUxQJ0GZmZns2rWL9PT0Mj+WZVnUrl2bbdu26UtxCImOjqZOnTpERETYHYqIiIiIFFHQJkEej4dNmzbhcrmoW7cuERERZZqceDweUlNTiY2NPenkTFLxWZZFZmYm+/btY9OmTTRr1ky/dxEREZEKImiToMzMTDweD4mJiURHR5f58TweD5mZmURFRenLcIioVKkS4eHhbNmyxfe7FxEREZHAF/Tf1pWQSFnS+SUiIiJS8egbnIiIiIiIhBQlQSIiIiIiElKUBIWIRo0aMXHixCJvv3DhQhwOB0lJSWUWk4iIiIiIHZQEBRiHw3HCn/Hjx5dov0uXLuWmm24q8vY9evRg165dJCQklOh4RaVkS0RERETKW9BWh6uodu3a5Vv+6KOPGDduHOvXr/eti42N9S1bloXb7SYs7OS/xho1ahQrjoiICGrXrl2s54iIiIiIVAQh1RJkWRbpmdll9nMk013oesuyihxj7dq1fT8JCQk4HA7f/XXr1hEXF8esWbPo3LkzkZGRLF68mL///psLL7yQWrVqERsbS9euXZk3b16+/R7bHc7hcPDGG28wdOhQoqOjadasGV9++aXv8WNbaKZOnUrlypX59ttvadWqFbGxsQwYMCBf0padnc1tt91G5cqVqVatGvfeey8jRoxgyJAhJfp9ARw6dIhrrrmGKlWqEB0dzcCBA9mwYYPv8S1btjB48GCqVKlCTEwMbdq0YebMmb7nDh8+nBo1alCpUiWaNWvGlClTShyLiIiI2GzNJ/D+JXDkkN2RSAUXUi1BR7LctB73bbkf988J/YmO8N9bfd999/Hf//6XJk2aUKVKFbZt28agQYN44okniIyM5J133mHw4MGsX7+eBg0aHHc/jz76KM888wzPPvsskyZNYvjw4WzZsoWqVasWun16ejr//e9/effdd3E6nVx11VWMHTuW999/H4Cnn36a999/nylTptCqVSv+97//MWPGDM4555wSv9aRI0eyYcMGvvzyS+Lj47n33nsZNGgQf/75J+Hh4YwaNYrMzEy+//57YmJi+PPPP32tZQ8//DB//vkns2bNonr16mzcuJEjR46UOBYRERGx2Y8vwK5V8Ncc6HCZ3dFIBRZSSVCwmDBhAn379vXdr1q1Kh06dPDdf+yxx/j888/58ssvGT169HH3M3LkSK644goAnnzySV544QV+/fVXBgwYUOj2WVlZvPLKKzRt2hSA0aNHM2HCBN/jkyZN4v7772fo0KEATJ482dcqUxLe5GfJkiX06NEDgPfff5/ExERmzJjBJZdcwtatWxk2bBjt2rUDoEmTJr7nb926lVNPPZUuXboApjVMREREKrDknB4oh7faG4dUeCGVBFUKd/HnhP5lsm+Px0NKcgpx8XEFJtCsFO7y67G8X+q9UlNTGT9+PN988w27du0iOzubI0eOsHXriT8g2rdv71uOiYkhPj6evXv3Hnf76OhoXwIEUKdOHd/2hw8fZs+ePZx22mm+x10uF507d8bj8RTr9XmtXbuWsLAwunXr5ltXrVo1WrRowdq1awG47bbbuOWWW5gzZw59+vRh2LBhvtd1yy23MGzYMJYvX06/fv0YMmSIL5kSERGRCsadBWn7zHLSNntjkQovpMYEORwOoiPCyuynUoSr0PUOh8OvryMmJibf/bFjx/L555/z5JNP8sMPP7By5UratWtHZmbmCfcTHh5e4P05UcJS2PbFGe9UFm644Qb++ecfrr76atasWUOXLl2YNGkSAAMHDmTLli3ceeed7Ny5k969ezN27Fhb4xUREZESSt0D5HzvSFJLkJROSCVBwWrJkiWMHDmSoUOH0q5dO2rXrs3mzZvLNYaEhARq1arF0qVLfevcbjfLly8v8T5btWpFdnY2v/zyi2/dgQMHWL9+Pa1bt/atS0xM5Oabb+azzz7j7rvv5vXXX/c9VqNGDUaMGMF7773HxIkTee2110ocj4iIiNgoZXfu8mG1BEnphFR3uGDVrFkzPvvsMwYPHozD4eDhhx8ucRe00hgzZgxPPfUUp5xyCi1btmTSpEkcOnSoSC1ha9asIS4uznff4XDQoUMHLrzwQm688UZeffVV4uLiuO+++6hXrx4XXnghAHfccQcDBw6kefPmHDp0iAULFtCqVSsAxo0bR+fOnWnTpg0ZGRl8/fXXvsdERESkgknembuctA08HnDqer6UjJKgIPDcc89x3XXX0aNHD6pXr869995LcnJyucdx7733snv3bq655hpcLhc33XQT/fv3x+U6+Zionj175rvvcrnIzs5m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TEpKit/2ddlll/HWW2/Rt29fYmNjfUnfbbfdxl9//cXAgQOpVKkSI0aMYNCgQSQnJ/u2yc7OJjMz03ff4/Fw9OhR3/23336bMWPGcPrpp9OgQQP+85//cPHFF3PkyBGSk5Pp1asXt9xyC2PGjCEzM5O+ffsyduxY/vOf//j20bdvX3r37s25557L4cOHefHFF7nyyisBfPsBU9nu/vvvp1u3blSqVIkLLriAxx9/PF8Sm52d7bsPkJmZWWBdXkePHvVVycurcePGLF++nHfeeYd7772XXr164XQ66d27N08//TTJyclkZmaye/durrnmGvbt20e1atU4//zzueuuu0hOTubIkSOMGjWKnTt3EhcXR+/evXnyyScLjSUzM5MjR47w/fffk52dXbJfdDkqrBS6SKDQ+SmBTOenfdpv+4XGwIbdKazLM2VF430ptAf2rP+NpVmhO5WFzs1c6enpRd7WYVnFmMTGzz788EPuuecenn32Wdq0acPKlSu54447eO655xgxYkSB7QtrCUpMTGT//v0FBuwfPXqUbdu20ahRI6Kiosr8tViWRUpKCnFxcWVT1EEC0tGjR9m8eTOJiYnlcp6VVFZWFnPnzqVv374Fxl+J2E3npwQynZ/2c318Fc4Ns3EPeBZP52t96x1/zSZs+lVYtduTff13NkZoD52bBSUnJ1O9enUOHz580mJetrYE3XPPPdx3331cfvnlALRr144tW7bw1FNPFZoERUZG+rpb5RUeHl7gl+92u3E4HDidzoLV2sqAt6uU95gSGpxOJw6Ho9BzMBBVlDglNOn8lECm89NGaWayc1fl+rjy/g6qmyksHIe3h/TvRudmruK8D7Z+W09PTy+QMLhcrnIZwyMiIiIiFYC3MELcMfMSJuRUhztyEDJSyzcmqfBsbQkaPHgwTzzxBA0aNKBNmzasWLGC5557juuuu87OsEREREQkELizIdW0BBFfN/9jUfEQVRmOJpm5gmq2Ku/opAKzNQmaNGkSDz/8MLfeeit79+6lbt26/Otf/2LcuHF2hiUiIiIigSBtH1gecLggpkbBxysnwu4kM1eQkiApBluToLi4OCZOnMjEiRPL7Bg21n2QEKDzS0REpAyl7DS3sbXAWchUFJUbwu41mjBVii1oR/B7B0YVp1SeSHF5zy8NSBQRESkDxxsP5OUdF6QkSIrJ1pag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fyd535s8F4JyL0jkXowxz81zYSPnXD5xy2Duet+yleeUtwq2CB67Te6fTP7WQo9lkZ6WTlSlSr6LNQW+OBdygaiwv4ni8u7D3l4EUl5yLxLm/X2f7Hfv4Kg7u+yCKqLIMGdAfAcuTgy2JkH79+/H7XZTq1atfOtr1arFunXrCmz/1FNP8eijjxZYP2fOHKKj7e0G5jV37ly7QxA5Lp2fcjIOcpL48jxgGHRrDLCl8G2K832gLDlyfirqXNYW4C6H43hPoqBT+qJDuS3b+BIqb4pz3MfybJN3P8c9xgmOXZTtiroPX0xW4X+ix9s23zbH7LvAegusnIsW+R6zTCuZAytf65P3T7TAOof5sz3eNnkfA+++C9lPnsd8Gx8Tt1XYazzmd1jYNgXW5U3yj/e847z3ebc9dh/H+30V9py88RfY9pjnORwwc+ZM7Jaenl7kbW0fE1Qc999/P3fddZfvfnJyMomJifTr1y8gusPNnTuXvn376kq7BBydnxLIdH5KINP5KYFK52ZB3l5iRWFrElS9enVcLhd79uzJt37Pnj3Url27wPaRkZFERkYWWB8eHh4wv/xAikXkWDo/JZDp/JRApvNTApXOzVzFeR9sbdSPiIigc+fOzJ8/37fO4/Ewf/58unfvbmNkIiIiIiISrGzvDnfXXXcxYsQIunTpwmmnncbEiRNJS0vj2muvtTs0EREREREJQrYnQZdddhn79u1j3Lhx7N69m44dOzJ79uwCxRJERERERET8wfYkCGD06NGMHj3a7jBERERERCQEVNRCnyIiIiIiIiWiJEhEREREREKKkiAREREREQkpSoJERERERCSkKAkSEREREZGQoiRIRERERERCipIgEREREREJKUqCREREREQkpCgJEhERERGRkBJmdwClYVkWAMnJyTZHAllZWaSnp5OcnEx4eLjd4Yjko/NTApnOTwlkOj8lUOncLMibE3hzhBOp0ElQSkoKAImJiTZHIiIiIiIigSAlJYWEhIQTbuOwipIqBSiPx8POnTuJi4vD4XDYGktycjKJiYls27aN+Ph4W2MROZbOTwlkOj8lkOn8lEClc7Mgy7JISUmhbt26OJ0nHvVToVuCnE4n9evXtzuMfOLj43UiSsDS+SmBTOenBDKdnxKodG7md7IWIC8VRhARERERkZCiJEhEREREREKKkiA/iYyM5JFHHiEyMtLuUEQK0PkpgUznpwQynZ8SqHRulk6FLowgIiIiIiJSXGoJEhERERGRkKIkSEREREREQoqSIBERERERCSlKgkREREREJKQoCfKTF198kUaNGhEVFUW3bt349ddf7Q5JhPHjx+NwOPL9tGzZ0u6wJER9//33DB48mLp16+JwOJgxY0a+xy3LYty4cdSpU4dKlSrRp08fNmzYYE+wElJOdm6OHDmywGfpgAED7AlWQs5TTz1F165diYuLo2bNmgwZMoT169fn2+bo0aOMGjWKatWqERsby7Bhw9izZ49NEVcMSoL84KOPPuKuu+7ikUceYfny5XTo0IH+/fuzd+9eu0MToU2bNuzatcv3s3jxYrtDkhCVlpZGhw4dePHFFwt9/JlnnuGFF17glVde4ZdffiEmJob+/ftz9OjRco5UQs3Jzk2AAQMG5Pss/eCDD8oxQgllixYtYtSoUfz888/MnTuXrKws+vXrR1pamm+bO++8k6+++orp06ezaNEidu7cyUUXXWRj1IFPJbL9oFu3bnTt2pXJkycD4PF4SExMZMyYMdx33302RyehbPz48cyYMYOVK1faHYpIPg6Hg88//5whQ4YAphWobt263H333YwdOxaAw4cPU6tWLaZOncrll19uY7QSSo49N8G0BCUlJRVoIRKxw759+6hZsyaLFi2iZ8+eHD58mBo1ajBt2jQuvvhiANatW0erVq346aefOP30022OODCpJaiUMjMzWbZsGX369PGtczqd9OnTh59++snGyESMDRs2ULduXZo0acLw4cPZunWr3SGJFLBp0yZ2796d77M0ISGBbt266bNUAsLChQupWbMmLVq04JZbbuHAgQN2hyQh6vDhwwBUrVoVgGXLlpGVlZXv87Nly5Y0aNBAn58noCSolPbv34/b7aZWrVr51teqVYvdu3fbFJWI0a1bN6ZOncrs2bN5+eWX2bRpE2eddRYpKSl2hyaSj/fzUp+lEogGDBjAO++8w/z583n66adZtGgRAwcOxO122x2ahBiPx8Mdd9zBGWecQdu2bQHz+RkREUHlypXzbavPzxMLszsAESk7AwcO9C23b9+ebt260bBhQz7++GOuv/56GyMTEak48nbHbNeuHe3bt6dp06YsXLiQ3r172xiZhJpRo0bx+++/a3yvH6glqJSqV6+Oy+UqUIFjz5491K5d26aoRApXuXJlmjdvzsaNG+0ORSQf7+elPkulImjSpAnVq1fXZ6mUq9GjR/P111+zYMEC6tev71tfu3ZtMjMzSUpKyre9Pj9PTElQKUVERNC5c2fmz5/vW+fxeJg/fz7du3e3MTKRglJTU/n777+pU6eO3aGI5NO4cWNq166d77M0OTmZX375RZ+lEnC2b9/OgQMH9Fkq5cKyLEaPHs3nn3/Od999R+PGjfM93rlzZ8LDw/N9fq5fv56tW7fq8/ME1B3OD+666y5GjBhBly5dOO2005g4cSJpaWlce+21docmIW7s2LEMHjyYhg0bsnPnTh555BFcLhdXXHGF3aFJCEpNTc135XzTpk2sXLmSqlWr0qBBA+644w4ef/xxmjVrRuPGjXn44YepW7duvipdImXhROdm1apVefTRRxk2bBi1a9fm77//5t///jennHIK/fv3tzFqCRWjRo1i2rRpfPHFF8TFxfnG+SQkJFCpUiUSEhK4/vrrueuuu6hatSrx8fGMGTOG7t27qzLciVjiF5MmTbIaNGhgRUREWKeddpr1888/2x2SiHXZZZdZderUsSIiIqx69epZl112mbVx40a7w5IQtWDBAgso8DNixAjLsizL4/FYDz/8sFWrVi0rMjLS6t27t7V+/Xp7g5aQcKJzMz093erXr59Vo0YNKzw83GrYsKF14403Wrt377Y7bAkRhZ2bgDVlyhTfNkeOHLFuvfVWq0qVKlZ0dLQ1dOhQa9euXfYFXQFoniAREREREQkpGhMkIiIiIiIhRUmQiIiIiIiEFCVBIiIiIiISUpQEiYiIiIhISFESJCIiIiIiIUVJkIiIiIiIhBQlQSIiIiIiElKUBImIiIiISEhREiQiIiHL4XAwY8YMu8MQEZFypiRIRERsMXLkSBwOR4GfAQMG2B2aiIgEuTC7AxARkdA1YMAApkyZkm9dZGSkTdGIiEioUEuQiIjYJjIyktq1a+f7qVKlCmC6qr388ssMHDiQSpUq0aRJEz755JN8z1+zZg3nnnsulSpVolq1atx0002kpqbm2+att96iTZs2REZGUqdOHUaPHp3v8f379zN06FCio6Np1qwZX375Zdm+aBERsZ2SIBERCVgPP/www4YNY9WqVQwfPpzLL7+ctWvXApCWlkb//v2pUqUKS5cuZfr06cybNy9fkvPyyy8zatQobrrpJtasWcOXX37JKaecku8Yjz76KJdeeimrV69m0KBBDB8+nIMHD5br6xQRkfLlsCzLsjsIEREJPSNHjuS9994jKioq3/oHHniABx54AIfDwc0338zLL7/se+z000+nU6dOvPTSS7z++uvce++9bNu2jZiYGABmzpzJ4MGD2blzJ7Vq1aJevXpce+21PP7444XG4HA4eOihh3jssccAk1jFxsYya9YsjU0SEQliGhMkIiK2Oeecc/IlOQBVq1b1LXfv3j3fY927d2flypUArF27lg4dOvgSIIAzzjgDj8fD+vXrcTgc7Ny5k969e58whvbt2/uWY2JiiI+PZ+/evSV9SSIiUgEoCRIREdvExMQU6J7mL5UqVSrSduHh4fnuOxwOPB5PWYQkIiIBQmOCREQkYP38888F7rdq1QqAVq1asWrVKtLS0nyPL1myBKfTSYsWLYiLi6NRo0bMnz+/XGMWEZHAp5YgERGxTUZGBrt37863LiwsjOrVqwMwffp0unTpwplnnsn777/Pr7/+yptvvgnA8OHDeeSRRxgxYgTjx49n3759jBkzhquvvppatWoBMH78eG6++WZq1qzJwIEDSUlJYcmSJYwZM6Z8X6iIiAQUJUEiImKb2bNnU6dOnXzrWrRowbp16wBTue3DDz/k1ltvpU6dOnzwwQe0bt0agOjoaL799ltuv/12unbtSnR0NMOGDeO5557z7WvEiBEcPXqU559/nrFjx1K9enUuvvji8nuBIiISkFQdTkREApLD4eDzzz9nyJAhdociIiJBRmOCREREREQkpCgJEhERERGRkKIxQSIiEpDUW1tERMqKWoJERERERCSkKAkSEREREZGQoiRIRERERERCipIgEREREREJKUqCREREREQkpCgJEhERERGRkKIkSEREREREQoqSIBERERERCSn/D869IqA/DIyYAAAAAElFTkSuQmCC\n"
+          },
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "We can see loss on the training set has steadily improved. On the validation set its a bit more \"bouncey\" but then that's not a big set of images. It looks like our best performance was around 2 or 6 epochs. (Note, your results may change if you run it due to how we randomly split the data and so on). Let's see how we do on test:"
+      ],
+      "metadata": {
+        "id": "d3PkH6Mxv12T"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Evaluation on the test set\n",
+        "from sklearn.metrics import recall_score\n",
+        "\n",
+        "cnn.eval()\n",
+        "test_loss = 0.0\n",
+        "correct_predictions = 0\n",
+        "total_samples = 0\n",
+        "\n",
+        "with torch.no_grad():\n",
+        "    for images, labels in test_loader:\n",
+        "        images = images.to(device)\n",
+        "        labels = labels.to(device).float().unsqueeze(1)\n",
+        "        outputs = cnn(images)\n",
+        "        loss = criterion(outputs, labels)\n",
+        "        test_loss += loss.item()\n",
+        "\n",
+        "        predicted_labels = (outputs > 0.5).float()  # Convert probabilities to binary predictions\n",
+        "        correct_predictions += (predicted_labels == labels).sum().item()\n",
+        "        total_samples += labels.size(0)\n",
+        "\n",
+        "test_loss_rnd = round(test_loss / len(test_loader), 4)\n",
+        "test_recall = round(recall_score(labels.cpu(), predicted_labels.cpu()), 4)\n",
+        "\n",
+        "print(f\"Test Loss: {test_loss_rnd}\")\n",
+        "print(f\"Test Recall: {test_recall}\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "Fv-jJ8sJcRBx",
+        "outputId": "d064e82a-e022-4f26-89b7-ea1e1132c312"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Test Loss: 7.3427\n",
+            "Test Recall: 1.0\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "98% recall and relatively small loss (cross entropy) - again this may change if you run again but should be around these numbers. Our model seems to do pretty well ... but, would it be better if we changed some of the architecture or the batch size? Feel free to play a bit more if you want to!"
+      ],
+      "metadata": {
+        "id": "UXoMUScAwBdy"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "**What it shows:** the model was trained for 22 epochs before the early-stopping condition was met. Training produced a dramatic decrease in training loss (from 0.226 to 0.009), but the validation loss fluctuated erratically over the 22 epochs: it was at its lowest (0.19) at epoch 17, peaked at epoch 19 (8.67) and ended the run at 4.21. In addition, the final test step reported a test loss of 7.34 (very high) and a recall of 1.00.\n",
+        "\n",
+        "**What it means:** with only 16 validation images, early stopping is essentially random: an earlier run of the same code stopped at epoch 10. The code also keeps the model from the last epoch (validation loss 4.21) rather than from the best one (0.19). Furthermore, the test loss of 7.34 is far from the notebook's \"relatively small\" description and suggests that the model makes confident mistakes, so the \"perfect\" recall of 1.00 is uncertain, especially since it is calculated using only the last batch of the test set (see my check).\n",
+        "\n",
+        "**Checking against my expectation:** confirmed. Early stopping occurred within my anticipated range of 10 to 30 epochs (at 22), and the validation loss moved without a consistent pattern. Because the notebook's test step reports only loss and recall, the model's actual accuracy is tested in my check below.\n",
+        "\n",
+        "**How I checked it worked:** I used the losses printed for each epoch to identify the best epoch (17) and the early-stopping point (22), and compared these with the previous run, which stopped at epoch 10."
+      ],
+      "metadata": {
+        "id": "8YXV9yssGmCy"
+      }
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "## Verifying my model's performance\n",
+        "\n",
+        "**Objectives and methodology:** the notebook reports a recall of 1.0, but it calculates recall from the last test batch only, and since all 234 normal images come before the pneumonia images, the last batch should contain only pneumonia images. I therefore evaluate the model on all 624 test images, with accuracy, recall for each class and a confusion matrix, against the 62.5% \"always pneumonia\" baseline. I then retrain the model using a stratified 10% of the training images as a validation set, keeping the weights from the best epoch, and compare the two models.\n",
+        "\n",
+        "**Expected results (written before running):** I expect the notebook's model to classify the majority of normal X-rays as pneumonia, yielding a pneumonia recall close to 100% and a normal recall below 40%, and I expect the last test batch to contain only pneumonia images. After retraining as described above, I expect the retrained model to outperform the notebook's model, achieving a normal recall of more than 50% and an overall accuracy of 80–85%.\n",
+        "\n",
+        "**Prompt used (Claude):** \"Write a single Colab code cell checking the 7.01 CNN using cnn, PneumoniaCNN, criterion, device, batch_size, train_mem and test_mem. 1. Evaluate cnn on all 624 test images: accuracy, recall for normal (0) and pneumonia (1), a confusion matrix and the 62.5% always-pneumonia baseline, and show the class mix of the final test batch. 2. Retrain a new PneumoniaCNN (torch.manual_seed(42), Adam with learning rate 0.001 and weight decay 0.0005, BCE loss) using a stratified 10% of train_mem for validation, with early stopping (patience 5) that restores the best epoch's weights; display each epoch's losses and validation accuracy, evaluate it with the same criteria as above, and compare both models in a single table. Include assert checks.\""
+      ],
+      "metadata": {
+        "id": "zqeMFttfGVEW"
+      }
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# My check: (1) evaluate the notebook's CNN on all 624 test images; (2) retrain with a proper validation set and keep the best epoch\n",
+        "import copy\n",
+        "import numpy as np\n",
+        "import pandas as pd\n",
+        "import torch\n",
+        "import torch.optim as optim\n",
+        "from torch.utils.data import DataLoader, Subset\n",
+        "from sklearn.model_selection import train_test_split\n",
+        "from sklearn.metrics import accuracy_score, recall_score, confusion_matrix\n",
+        "\n",
+        "def evaluate(model, dataset):\n",
+        "    \"\"\"Accuracy, recall per class and true average loss over ALL images in the dataset.\"\"\"\n",
+        "    model.eval()\n",
+        "    probs, labels, total_loss = [], [], 0.0\n",
+        "    with torch.no_grad():\n",
+        "        for x, y in DataLoader(dataset, batch_size=batch_size, shuffle=False):\n",
+        "            x, yf = x.to(device), y.to(device).float().unsqueeze(1)\n",
+        "            out = model(x)\n",
+        "            total_loss += criterion(out, yf).item() * len(y)\n",
+        "            probs.append(out.cpu().squeeze(1))\n",
+        "            labels.append(y)\n",
+        "    p, y = torch.cat(probs).numpy(), torch.cat(labels).numpy()\n",
+        "    pred = (p > 0.5).astype(int)\n",
+        "    scores = {'Accuracy': accuracy_score(y, pred),\n",
+        "              'Recall normal (0)': recall_score(y, pred, pos_label=0),\n",
+        "              'Recall pneumonia (1)': recall_score(y, pred, pos_label=1),\n",
+        "              'Test loss (all images)': total_loss / len(y)}\n",
+        "    return scores, confusion_matrix(y, pred), y\n",
+        "\n",
+        "# (1) The notebook's model on all 624 test images\n",
+        "res_nb, cm_nb, y_test = evaluate(cnn, test_mem)\n",
+        "baseline = (y_test == 1).mean()\n",
+        "\n",
+        "last_x, last_y = list(DataLoader(test_mem, batch_size=batch_size, shuffle=False))[-1]\n",
+        "cnn.eval()\n",
+        "with torch.no_grad():\n",
+        "    last_pred = (cnn(last_x.to(device)).cpu().squeeze(1) > 0.5).int().numpy()\n",
+        "print(f\"(1) Final test batch: {len(last_y)} images = {(last_y == 0).sum().item()} normal + {(last_y == 1).sum().item()} pneumonia \"\n",
+        "      f\"| recall on this batch only: {recall_score(last_y.numpy(), last_pred):.3f} (the notebook's reported figure)\")\n",
+        "\n",
+        "# (2) Retrain with a stratified 10% validation set, keeping the best epoch\n",
+        "y_train = train_mem.tensors[1].numpy()\n",
+        "idx_tr, idx_val = train_test_split(np.arange(len(train_mem)), test_size=0.1, stratify=y_train, random_state=42)\n",
+        "torch.manual_seed(42)\n",
+        "tr_loader = DataLoader(Subset(train_mem, idx_tr), batch_size=batch_size, shuffle=True,\n",
+        "                       generator=torch.Generator().manual_seed(42))\n",
+        "val_loader2 = DataLoader(Subset(train_mem, idx_val), batch_size=batch_size, shuffle=False)\n",
+        "\n",
+        "model2 = PneumoniaCNN().to(device)\n",
+        "opt2 = optim.Adam(model2.parameters(), lr=0.001, weight_decay=0.0005)\n",
+        "\n",
+        "def val_metrics(model):\n",
+        "    model.eval()\n",
+        "    loss_sum, correct, n = 0.0, 0, 0\n",
+        "    with torch.no_grad():\n",
+        "        for x, y in val_loader2:\n",
+        "            x, yf = x.to(device), y.to(device).float().unsqueeze(1)\n",
+        "            out = model(x)\n",
+        "            loss_sum += criterion(out, yf).item() * len(y)\n",
+        "            correct += ((out > 0.5).float() == yf).sum().item()\n",
+        "            n += len(y)\n",
+        "    return loss_sum / n, correct / n\n",
+        "\n",
+        "print(f\"\\n(2) Retraining: {len(idx_tr):,} training and {len(idx_val)} validation images\")\n",
+        "best_loss, best_state, best_epoch, no_improve = float('inf'), None, 0, 0\n",
+        "for epoch in range(1, 101):\n",
+        "    model2.train()\n",
+        "    run_loss, n = 0.0, 0\n",
+        "    for x, y in tr_loader:\n",
+        "        x, y = x.to(device), y.to(device).float().unsqueeze(1)\n",
+        "        opt2.zero_grad()\n",
+        "        loss = criterion(model2(x), y)\n",
+        "        loss.backward()\n",
+        "        opt2.step()\n",
+        "        run_loss += loss.item() * len(y)\n",
+        "        n += len(y)\n",
+        "    v_loss, v_acc = val_metrics(model2)\n",
+        "    print(f\"Epoch {epoch:2d}: train loss {run_loss / n:.4f} | val loss {v_loss:.4f} | val accuracy {v_acc:.3f}\")\n",
+        "    if v_loss < best_loss:\n",
+        "        best_loss, best_state, best_epoch, no_improve = v_loss, copy.deepcopy(model2.state_dict()), epoch, 0\n",
+        "    else:\n",
+        "        no_improve += 1\n",
+        "    if no_improve == 5:\n",
+        "        print(f\"Early stopping at epoch {epoch}; restoring the best epoch ({best_epoch}, val loss {best_loss:.4f})\")\n",
+        "        break\n",
+        "model2.load_state_dict(best_state)\n",
+        "restored_loss, _ = val_metrics(model2)\n",
+        "\n",
+        "res_rt, cm_rt, _ = evaluate(model2, test_mem)\n",
+        "\n",
+        "# Comparison\n",
+        "table = pd.DataFrame({\n",
+        "    'Always pneumonia (baseline)': {'Accuracy': baseline, 'Recall normal (0)': 0.0, 'Recall pneumonia (1)': 1.0, 'Test loss (all images)': np.nan},\n",
+        "    'Notebook CNN (last epoch)': res_nb,\n",
+        "    f'Retrained CNN (best epoch {best_epoch})': res_rt}).T.round(3)\n",
+        "print(\"\\nTest results on all 624 images:\")\n",
+        "print(table.to_string())\n",
+        "for name, cm in [('Notebook CNN', cm_nb), ('Retrained CNN', cm_rt)]:\n",
+        "    print(f\"\\n{name} confusion matrix (rows = actual, columns = predicted):\")\n",
+        "    print(pd.DataFrame(cm, index=['Actual normal', 'Actual pneumonia'], columns=['Predicted normal', 'Predicted pneumonia']))\n",
+        "\n",
+        "# Checks\n",
+        "assert len(y_test) == 624 and cm_nb.sum() == 624 and cm_rt.sum() == 624\n",
+        "assert abs(baseline - 0.625) < 0.001\n",
+        "assert len(set(idx_tr) & set(idx_val)) == 0 and len(idx_tr) + len(idx_val) == len(train_mem)\n",
+        "assert abs(y_train[idx_val].mean() - y_train.mean()) < 0.01         # stratified: same class mix\n",
+        "assert np.isclose(restored_loss, best_loss, atol=1e-4)               # best epoch's weights really restored\n",
+        "print(\"\\nAll checks passed.\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "3mRoPOQJHbhc",
+        "outputId": "51452d1b-bfbc-4459-907f-41b381ee3fc5"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "(1) Final test batch: 48 images = 0 normal + 48 pneumonia | recall on this batch only: 1.000 (the notebook's reported figure)\n",
+            "\n",
+            "(2) Retraining: 4,694 training and 522 validation images\n",
+            "Epoch  1: train loss 0.2165 | val loss 0.1818 | val accuracy 0.921\n",
+            "Epoch  2: train loss 0.1069 | val loss 0.0960 | val accuracy 0.964\n",
+            "Epoch  3: train loss 0.0827 | val loss 0.0890 | val accuracy 0.958\n",
+            "Epoch  4: train loss 0.0688 | val loss 0.0648 | val accuracy 0.975\n",
+            "Epoch  5: train loss 0.0558 | val loss 0.0810 | val accuracy 0.973\n",
+            "Epoch  6: train loss 0.0522 | val loss 0.1315 | val accuracy 0.944\n",
+            "Epoch  7: train loss 0.0478 | val loss 0.1825 | val accuracy 0.956\n",
+            "Epoch  8: train loss 0.0380 | val loss 0.0845 | val accuracy 0.975\n",
+            "Epoch  9: train loss 0.0317 | val loss 0.1711 | val accuracy 0.931\n",
+            "Early stopping at epoch 9; restoring the best epoch (4, val loss 0.0648)\n",
+            "\n",
+            "Test results on all 624 images:\n",
+            "                              Accuracy  Recall normal (0)  Recall pneumonia (1)  Test loss (all images)\n",
+            "Always pneumonia (baseline)      0.625              0.000                 1.000                     NaN\n",
+            "Notebook CNN (last epoch)        0.712              0.231                 1.000                   7.531\n",
+            "Retrained CNN (best epoch 4)     0.745              0.329                 0.995                   0.971\n",
+            "\n",
+            "Notebook CNN confusion matrix (rows = actual, columns = predicted):\n",
+            "                  Predicted normal  Predicted pneumonia\n",
+            "Actual normal                   54                  180\n",
+            "Actual pneumonia                 0                  390\n",
+            "\n",
+            "Retrained CNN confusion matrix (rows = actual, columns = predicted):\n",
+            "                  Predicted normal  Predicted pneumonia\n",
+            "Actual normal                   77                  157\n",
+            "Actual pneumonia                 2                  388\n",
+            "\n",
+            "All checks passed.\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "source": [
+        "**What it shows:** the \"perfect\" performance in the notebook results from the last batch, where there were 48 pneumonia X-rays and none of the normal ones. After running the model on the entire set of 624 test images, the accuracy reached 71.2%. This number was only slightly higher than simply classifying all patients as having pneumonia (62.5%). The model correctly recognised all cases of pneumonia but confused 180 out of 234 normal images for pneumonia, recognising only 23.1% of the normal images. The test loss was 7.53, which is extremely high.\n",
+        "\n",
+        "After retraining the model in the correct way (522 images for validation instead of 16, and saving the best epoch), it stopped at epoch 9 and reverted to epoch 4, where it showed 97.5% accuracy on the validation set. On the test set, however, it performed worse, with 74.5%. The model recognised 32.9% of normal images and missed 2 out of 390 cases of pneumonia. The test loss became 0.97.\n",
+        "\n",
+        "**What it means:** while the notebook's recall made the model look great, it totally ignored the healthy individuals that were being misclassified by the model. Improving the validation process made the model much less confidently wrong, but only slightly more accurate. What surprised me most is the huge difference between 97.5% on the validation set and 74.5% on the test set. My validation images come from the same source as the training images, which made the model look better than its true performance on new X-rays. The model would hardly ever miss pneumonia, but on the other hand, it would wrongly send nearly two out of three healthy individuals for further examination.\n",
+        "\n",
+        "**Checking against my expectation:** partially correct. As I predicted, the last batch included only cases of pneumonia, and the notebook's model behaved as I expected, recognising almost all pneumonia cases and very few normal cases (23.1%, with an accuracy of 71.2%). However, retraining did not yield results as good as I expected: I believed that normal recall would exceed 50% and accuracy would be 80–85%; however, they turned out to be 32.9% and 74.5% respectively.\n",
+        "\n",
+        "**How I checked it worked:** the assert checks verified that all 624 test images were counted, that the baseline was actually 62.5%, that there were no overlapping images between the training and validation sets, that together they made up the full training set and had the same proportion of normal and pneumonia images, and that the restored model really was the one from the best epoch."
+      ],
+      "metadata": {
+        "id": "YInesLTGHrOH"
+      }
+    }
+  ]
+}
