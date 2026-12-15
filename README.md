@@ -2,7 +2,7 @@
 
 **Tushar Garodia** · BSc Management, Warwick Business School · 2026–27
 
-This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data, through exploratory analysis with generative AI, to building and evaluating machine learning models. It will be extended as I work through the remaining modelling and generative AI topics.
+This repository contains my practical work for the IB2AD0 Data Science & Generative AI module: Google Colab notebooks covering the stages of a data science project, from cleaning and engineering data, through exploratory analysis with generative AI, to building and evaluating machine learning models, and on to deep learning (neural networks and CNNs), transformers (self-attention and fine-tuning BERT) and retrieval augmented generation (RAG).
 
 ## Contents
 
@@ -31,8 +31,8 @@ This repository contains my practical work for the IB2AD0 Data Science & Generat
 
 ## Methods and tools
 
-- **Language and libraries:** Python, pandas, NumPy, matplotlib, seaborn, scikit-learn, statsmodels, SciPy
-- **Environment:** Google Colab, with notebooks saved to this repository from Colab
+- **Language and libraries:** Python, pandas, NumPy, matplotlib, seaborn, scikit-learn, statsmodels, SciPy, PyTorch, Hugging Face Transformers and Datasets
+- **Environment:** Google Colab (with a GPU for the deep learning notebooks), with notebooks saved to this repository from Colab; Google NotebookLM for the RAG seminar
 - **Practice:** each notebook explains every step in text cells, includes built-in checks that the code worked (row counts, duplicates, missing values, mapping), and interprets the results
 - **Modelling:** train-test splits, scaling fitted on training data only, hyperparameter tuning with cross-validation, fixed random seeds for reproducibility, and evaluation beyond accuracy (confusion matrices, precision, recall and F1 for each class)
 
